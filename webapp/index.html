@@ -164,7 +164,10 @@
   .linkbtn.muted { color:var(--muted); font-weight:500; }
   .nav button { font-size:10.5px; padding:9px 2px 7px; } .nav button svg { width:19px; height:19px; }
   @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none !important; transition:none !important; } }
+  /* long-press pe image menu (URL/Copy Link/Download) band */
+  img { pointer-events:none; -webkit-user-drag:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
 </style>
+<script>document.addEventListener('contextmenu',function(e){e.preventDefault();});document.addEventListener('dragstart',function(e){e.preventDefault();});</script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
