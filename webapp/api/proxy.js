@@ -6,6 +6,9 @@ const ALLOW = [
   /^\/miniapp\/(photo|logo|tphoto)$/,
 ];
 
+// Public images (same for every user): Vercel CDN cache karega, function baar-baar nahi chalega.
+const CDN_CACHE = /^\/miniapp\/(logo|tphoto)$/;
+
 module.exports = async (req, res) => {
   const json = (code, obj) => {
     res.statusCode = code;
@@ -38,7 +41,11 @@ module.exports = async (req, res) => {
     res.statusCode = r.status;
     const ct = r.headers.get('content-type');
     if (ct) res.setHeader('Content-Type', ct);
-    res.setHeader('Cache-Control', r.headers.get('cache-control') || 'no-store');
+    if (r.status === 200 && CDN_CACHE.test(path)) {
+      res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400');
+    } else {
+      res.setHeader('Cache-Control', r.headers.get('cache-control') || 'no-store');
+    }
     res.end(buf);
   } catch (e) {
     json(502, { ok: false, error: 'unavailable' });   // Railway down / timeout: URL ya error detail user ko nahi

@@ -4,7 +4,7 @@
 //   SYNC_MODE = "both" (default) | "home" (sirf Senpai Sync app) | "gate" (sirf link-unlock)
 module.exports = (req, res) => {
   res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=3600, stale-while-revalidate=86400');
   const mode = ['home', 'gate'].includes(process.env.SYNC_MODE) ? process.env.SYNC_MODE : 'both';
   //   BOT_USERNAME (Environment Variable, optional) = bot ka username (bina @) -> browser landing page par "Open in Telegram" button
   const bot = String(process.env.BOT_USERNAME || '').replace(/^@/, '').replace(/[^A-Za-z0-9_]/g, '');
