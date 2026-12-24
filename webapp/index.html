@@ -303,6 +303,7 @@
       s.onload = () => { clearTimeout(t); resolve(); }; s.onerror = () => { clearTimeout(t); reject(new Error('load')); };
       document.head.appendChild(s);
     });
+    loaded[key].catch(() => { delete loaded[key]; });   // fail hua toh agli baar dobara load
     return loaded[key];
   }
   const loadMonetag = (id) => loadScript('https://libtl.com/sdk.js', { 'data-zone': id, 'data-sdk': 'show_' + id }, 'monetag-' + id);
@@ -410,12 +411,33 @@
       showDone(res.info);
     }
     function offerFallback() {
-      clearTrouble(); busy = false;
+      clearTrouble(); busy = false; run++;
       $('g-fb-go').disabled = false; $('g-fb-go').textContent = 'Continue without ads';
       show('fb');
     }
+    // Ad ka SDK (aur Monetag ka ad) button dabane se pehle hi background mein load
+    async function preload(ad) {
+      if (!ad) return;
+      try {
+        if (ad.provider === 'monetag' || ad.provider === 'monetag_pop') {
+          await loadMonetag(ad.id);
+          const fn = window['show_' + ad.id];
+          if (typeof fn === 'function' && USER_ID) await fn({ type: 'preload', ymid: String(USER_ID) });
+        } else if (ad.provider === 'adsgram') {
+          await loadScript('https://sad.adsgram.ai/js/sad.min.js', {}, 'adsgram');
+        } else if (ad.provider === 'gigapub') {
+          await loadScript('https://ad.gigapub.tech/script?id=' + encodeURIComponent(ad.id), {}, 'gigapub-' + ad.id);
+        }
+      } catch (e) {}
+    }
+    let run = 0;    // fallback/retry par purana auto-play cancel
+    const visible = () => new Promise((r) => {
+      if (!document.hidden) return r();
+      const f = () => { if (!document.hidden) { document.removeEventListener('visibilitychange', f); r(); } };
+      document.addEventListener('visibilitychange', f);
+    });
     function resetAds() {
-      idx = 0; shown = 0; failed = 0; busy = false; status = steps.map(() => null);
+      run++; idx = 0; shown = 0; failed = 0; busy = false; status = steps.map(() => null);
       $('g-trouble').classList.add('hidden'); setMsg(''); render(); setBtn(nextLabel(), false); show('main');
     }
     $('g-fb-retry').onclick = resetAds;
@@ -428,10 +450,12 @@
     const AD_TIMEOUT = 75000;   // black screen / SDK atak jaye toh is ad ko fail maan ke aage badho
     async function play() {
       if (busy) return; busy = true; tap();
+      const myRun = run;
       setBtn('<div class="spin"></div><span>Loading ad</span>', true); setMsg('');
       clearTrouble(); troubleT = setTimeout(showTrouble, 12000);
       const ad = steps[idx]; const fn = PROVIDERS[ad.provider];
       const result = fn ? await Promise.race([fn(ad.id), new Promise((r) => setTimeout(() => r('failed'), AD_TIMEOUT))]) : 'failed';
+      if (myRun !== run) return;
       clearTrouble();
       if (result === 'ok') { status[idx] = 'ok'; shown++; idx++; haptic('success'); }
       else if (result === 'failed') { status[idx] = 'skip'; failed++; idx++; setMsg('That ad was not available, moving on.'); showTrouble(); }
@@ -441,15 +465,19 @@
         if (shown < 1) return FALLBACK ? offerFallback() : fail('no_ad_shown');
         return finish();
       }
-      // Ad poora hua: agla ad turant nahi — pehle gap timer (same company ke ads no-fill na hon)
-      if (result === 'ok' && AD_GAP > 0) {
-        busy = true; let left = AD_GAP;
-        const lab = () => icon('i-play') + '<span>Next ad in ' + left + 's</span>';
-        setMsg('Ad completed. Next ad is getting ready.', 'good'); setBtn(lab(), true);
-        await new Promise((r) => { const t = setInterval(() => { left--; if (left <= 0) { clearInterval(t); r(); } else setBtn(lab(), true); }, 1000); });
-        busy = false; setMsg('');
-      }
-      setBtn(result === 'skipped' ? icon('i-play') + '<span>Try again</span>' : nextLabel(), false);
+      // User ne ad beech mein band kiya: khud se dobara nahi chalega
+      if (result === 'skipped') return setBtn(icon('i-play') + '<span>Try again</span>', false);
+      preload(steps[idx]);
+      // Gap timer ke baad agla ad apne aap
+      busy = true; let left = Math.max(1, AD_GAP);
+      const lab = () => icon('i-play') + '<span>Next ad starts in ' + left + 's</span>';
+      setMsg(result === 'ok' ? 'Ad completed. Next ad is getting ready.' : 'That ad was not available, moving on.', result === 'ok' ? 'good' : ''); setBtn(lab(), true);
+      await new Promise((r) => { const t = setInterval(() => { left--; if (left <= 0) { clearInterval(t); r(); } else if (myRun === run) setBtn(lab(), true); }, 1000); });
+      await visible();
+      if (myRun !== run) return;
+      busy = false; setMsg(''); setBtn(nextLabel(), false);
+      // Popup format ko browser bina tap ke block karta hai, isliye wahan button hi
+      if (steps[idx].provider !== 'monetag_pop') play();
     }
     $('g-btn').onclick = play;
     (async function init() {
@@ -463,6 +491,7 @@
       if (res.tutorial) $('g-help').classList.remove('hidden');
       $('g-sub').textContent = 'Watch ' + (steps.length === 1 ? 'one short ad' : steps.length + ' short ads') + '. Your link is sent to the chat as soon as you finish.';
       render(); setBtn(nextLabel(), false); show('main');
+      preload(steps[0]);
     })();
   }
 
@@ -766,7 +795,8 @@
   sdk.src = 'https://telegram.org/js/telegram-web-app.js';
   sdk.onload = run; sdk.onerror = run;
   document.head.appendChild(sdk);
-  setTimeout(run, 3500);
+  // Telegram ka data URL mein ho toh slow SDK ka lamba wait nahi
+  setTimeout(run, /tgWebAppData=/.test(location.hash) ? 1200 : 3500);
 })();
 </script>
 </body>

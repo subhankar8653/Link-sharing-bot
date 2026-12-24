@@ -50,6 +50,39 @@ def _set_cached_chat(cid: int, obj):
     _CHAT_CACHE[cid] = (obj, datetime.now())
 
 
+_PERM_CACHE: dict = {}             # channel_id -> kab tak "bot admin hai" maana jaye
+_BG_TASKS: set = set()
+
+
+async def _cached_permissions(client, cid: int):
+    """Sirf success cache hota hai: admin/permission fix karte hi turant dikhega."""
+    if _PERM_CACHE.get(cid, 0) > time.monotonic():
+        return True, True, None
+    res = await check_bot_permissions(client, cid)
+    if res[0] and res[1]:
+        _PERM_CACHE[cid] = time.monotonic() + 600
+    return res
+
+
+def _background(coro):
+    """Jo kaam user ke reply ke liye zaroori nahi, wo peeche chalta hai."""
+    async def run():
+        try:
+            await coro
+        except Exception as e:
+            logger.warning(f"background task failed: {e}")
+    task = asyncio.create_task(run())
+    _BG_TASKS.add(task)
+    task.add_done_callback(_BG_TASKS.discard)
+
+
+async def _save_link_meta(cid: int, b64: str, is_request: bool):
+    if is_request:
+        await Seishiro.save_encoded_link2(cid, b64)
+    else:
+        await Seishiro.save_encoded_link(cid)
+
+
 async def _safe_get_chat(client, cid: int, retries: int = 3):
     """
     get_chat ka flood-safe wrapper.
@@ -1347,6 +1380,7 @@ async def complete_via_fallback(client: Bot, uid: int, token: str) -> tuple[bool
 @check_fsub
 async def start_command(client: Bot, message: Message):
     uid = message.from_user.id
+    t0 = time.monotonic()
 
     # Ban check
     if await Seishiro.is_user_banned(uid):
@@ -1447,7 +1481,7 @@ async def start_command(client: Bot, message: Message):
                         )
 
                     # Admin check
-                    is_admin_ch, can_invite, reason = await check_bot_permissions(client, channel_id)
+                    is_admin_ch, can_invite, reason = await _cached_permissions(client, channel_id)
                     if not is_admin_ch:
                         return await message.reply_text(
                             f"<b><blockquote expandable>⚠️ Bot admin nahi hai.\nKaaran: {reason}</blockquote></b>"
@@ -1457,11 +1491,8 @@ async def start_command(client: Bot, message: Message):
                             "<b><blockquote expandable>⚠️ Bot ko 'Invite Users' permission chahiye.</blockquote></b>"
                         )
 
-                    # Encoded link save
-                    if is_request:
-                        await Seishiro.save_encoded_link2(channel_id, b64)
-                    else:
-                        await Seishiro.save_encoded_link(channel_id)
+                    # Encoded link save (reply ko rokta nahi)
+                    _background(_save_link_meta(channel_id, b64, is_request))
 
                     # Original link check
                     orig = await Seishiro.get_original_link(channel_id)
@@ -1558,6 +1589,10 @@ async def start_command(client: Bot, message: Message):
                         reply_markup=InlineKeyboardMarkup(_rows)
                     )
                     await Seishiro.set_token_prompt(token, prompt_msg.chat.id, prompt_msg.id)
+                    logger.info(f"Link prompt sent: user={uid}, took {time.monotonic() - t0:.2f}s")
+                    # Mini App ka naam/photo pehle se taiyaar rakho
+                    from plugins.route import _channel_info
+                    _background(_channel_info(client, channel_id))
                     return
 
                 # ── Free user → shortener flow ─────────────────────────

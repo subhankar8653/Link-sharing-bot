@@ -1,4 +1,5 @@
 import datetime
+import asyncio
 import logging
 import os
 import time
@@ -154,9 +155,18 @@ async def _auth(body: dict):
 # ── Channel info (naam + profile photo) — Mini App header ke liye ──────────
 _CH_CACHE: dict = {}          # channel_id -> {"title", "photo": bytes|None, "ts"}
 _CH_TTL = 3600
+_CH_PENDING: dict = {}    # channel_id -> chal raha fetch (duplicate fetch nahi)
 
 
 async def _channel_info(bot, cid: int) -> dict:
+    task = _CH_PENDING.get(cid)
+    if task is None:
+        task = _CH_PENDING[cid] = asyncio.create_task(_fetch_channel_info(bot, cid))
+        task.add_done_callback(lambda _: _CH_PENDING.pop(cid, None))
+    return await asyncio.shield(task)
+
+
+async def _fetch_channel_info(bot, cid: int) -> dict:
     from plugins.custom_link import is_custom_id, get_custom
     if is_custom_id(cid):                          # Short Link: channel nahi, sirf title
         d = await get_custom(cid) or {}
@@ -171,7 +181,7 @@ async def _channel_info(bot, cid: int) -> dict:
         chat = await bot.get_chat(cid)
         title = chat.title or ""
         if chat.photo:
-            bio = await bot.download_media(chat.photo.big_file_id, in_memory=True)
+            bio = await bot.download_media(chat.photo.small_file_id, in_memory=True)
             if bio is not None:
                 photo = bytes(bio.getbuffer())
     except Exception as e:

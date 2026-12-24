@@ -167,6 +167,16 @@ async def check_bot_permissions(client: Client, channel_id: int):
 # ═══════════════════════════════════════════════════════════════
 # BOT CLASS
 # ═══════════════════════════════════════════════════════════════
+async def _ensure_indexes():
+    """Link flow ke lookups ko poora collection scan na karna pade."""
+    from database.database import Seishiro
+    for coll, field in (("verify_tokens", "token"), ("channels", "channel_id")):
+        try:
+            await Seishiro.database[coll].create_index(field)
+        except Exception as e:
+            LOGGER(__name__).warning(f"index {coll}.{field} failed: {e}")
+
+
 class Bot(Client):
     def __init__(self):
         super().__init__(
@@ -218,6 +228,7 @@ class Bot(Client):
 
     async def start(self, *args, **kwargs):
         await super().start()
+        asyncio.create_task(_ensure_indexes())
         usr_bot_me = await self.get_me()
         self.uptime = datetime.now()
         self.username = usr_bot_me.username

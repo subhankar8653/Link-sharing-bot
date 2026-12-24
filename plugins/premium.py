@@ -26,6 +26,8 @@ USER COMMANDS:
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 """
 
+import copy
+import time
 import datetime
 import re
 import logging
@@ -70,12 +72,24 @@ def _mirrored(key: str) -> bool:
     return key not in _SHARED_KEYS and (key in _MIRROR_KEYS or key.startswith(_MIRROR_PREFIX))
 
 
+# bot_config har /start par kai baar padha jaata tha (har baar DB round-trip) -> chhota cache
+_CFG_CACHE: dict = {}
+_CFG_TTL = 20
+
+
+async def _cfg_doc(_id: str) -> dict:
+    hit = _CFG_CACHE.get(_id)
+    if not hit or time.monotonic() - hit[0] >= _CFG_TTL:
+        doc = await Seishiro.database['bot_config'].find_one({"_id": _id}) or {}
+        hit = _CFG_CACHE[_id] = (time.monotonic(), doc)
+    return copy.deepcopy(hit[1])
+
+
 async def _get_bot_config() -> dict:
-    col  = Seishiro.database['bot_config']
-    main = await col.find_one({"_id": "main"}) or {}
+    main = await _cfg_doc("main")
     if modectx.cur() != "b":
         return main
-    b = await col.find_one({"_id": "b"}) or {}
+    b = await _cfg_doc("b")
     out = {k: v for k, v in main.items() if not _mirrored(k)}
     out.update({k: v for k, v in b.items() if k != "_id" and _mirrored(k)})
     return out
@@ -85,6 +99,7 @@ async def _set_bot_config(key: str, value) -> None:
     await Seishiro.database['bot_config'].update_one(
         {"_id": _id}, {"$set": {key: value}}, upsert=True
     )
+    _CFG_CACHE.pop(_id, None)      # panel se change turant lage
 
 async def get_shortener_settings() -> dict:
     cfg = await _get_bot_config()
