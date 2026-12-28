@@ -97,6 +97,7 @@ async def get_miniapp_settings() -> dict:
         "seq_free": max(0, int(cfg.get("verify_premium_seconds", 86400))),   # Free Time (ek hi setting)
         "ad_gap": max(0, min(120, int(cfg.get("miniapp_ad_gap", 5)))),   # ad poora hone ke baad agle ad se pehle wait (sec), 0 = off
         "per_session": max(0, min(50, int(cfg.get("miniapp_per_session", 0)))),   # 0 = saare ads
+        "auto_next": bool(cfg.get("miniapp_auto_next", True)),   # timer ke baad agla ad khud chale
         "inapp": False,   # passive in-app ads hata diye (auto-ads uncounted the)
     }
 
@@ -307,6 +308,7 @@ def _menu_kb(s: dict) -> InlineKeyboardMarkup:
          InlineKeyboardButton("⏱ Free Time", callback_data="mini_free")],
         [InlineKeyboardButton("⏳ Min Watch", callback_data="mini_wait"),
          InlineKeyboardButton("⏲ Ad Gap", callback_data="mini_gap")],
+        [InlineKeyboardButton("▶️ Auto Next Ad: " + ("ON ✅" if s["auto_next"] else "OFF ❌"), callback_data="mini_autonext")],
         [InlineKeyboardButton("🔀 Link Flow", callback_data="mini_flow"),
          InlineKeyboardButton("📊 Stats", callback_data="mini_stats")],
         [InlineKeyboardButton("🌐 Set URL", callback_data="mini_url"),
@@ -403,6 +405,12 @@ async def mini_callbacks(client: Bot, cq: CallbackQuery):
 
     try:
         if cmd == "mini_menu":
+            await _show_menu(cq.message)
+
+        elif cmd == "mini_autonext":
+            on = not (await get_miniapp_settings())["auto_next"]
+            await _set_bot_config("miniapp_auto_next", on)
+            await cq.answer("Auto Next Ad " + ("ON" if on else "OFF"))
             await _show_menu(cq.message)
 
         elif cmd == "mini_toggle":

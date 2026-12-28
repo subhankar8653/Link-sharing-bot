@@ -295,6 +295,7 @@ async def api_mini_init(request):
         "steps": steps,
         "min_seconds": s["min_seconds"],
         "ad_gap": s["ad_gap"],
+        "auto_next": s["auto_next"],
         "uid": uid,
         "channel": {"title": info["title"], "has_photo": bool(info["photo"])},
         "fallback": s["fb_daily"] > 0,

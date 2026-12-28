@@ -370,7 +370,7 @@
       });
       const d = shown + failed; $('g-ring').style.strokeDashoffset = String(CIRC * (1 - (steps.length ? d / steps.length : 0)));
     }
-    let FALLBACK = false, troubleT = null, AD_GAP = 0;
+    let FALLBACK = false, troubleT = null, AD_GAP = 0, AUTO_NEXT = true;
     const clearTrouble = () => { clearTimeout(troubleT); troubleT = null; };
     const showTrouble = () => { if (FALLBACK) $('g-trouble').classList.remove('hidden'); };
     function showDone(info) {
@@ -472,16 +472,17 @@
       // User ne ad beech mein band kiya: khud se dobara nahi chalega
       if (result === 'skipped') return setBtn(icon('i-play') + '<span>Try again</span>', false);
       preload(steps[idx]);
-      // Gap timer ke baad agla ad apne aap
+      // Auto OFF: gap timer (agar set hai) ke baad user khud tap karega
+      if (!AUTO_NEXT && !AD_GAP) { setMsg(result === 'ok' ? 'Ad completed.' : 'That ad was not available.', result === 'ok' ? 'good' : ''); return setBtn(nextLabel(), false); }
       busy = true; let left = Math.max(1, AD_GAP);
-      const lab = () => icon('i-play') + '<span>Next ad starts in ' + left + 's</span>';
+      const lab = () => icon('i-play') + '<span>Next ad ' + (AUTO_NEXT ? 'starts ' : '') + 'in ' + left + 's</span>';
       setMsg(result === 'ok' ? 'Ad completed. Next ad is getting ready.' : 'That ad was not available, moving on.', result === 'ok' ? 'good' : ''); setBtn(lab(), true);
       await new Promise((r) => { const t = setInterval(() => { left--; if (left <= 0) { clearInterval(t); r(); } else if (myRun === run) setBtn(lab(), true); }, 1000); });
       await visible();
       if (myRun !== run) return;
       busy = false; setMsg(''); setBtn(nextLabel(), false);
       // Popup format ko browser bina tap ke block karta hai, isliye wahan button hi
-      if (steps[idx].provider !== 'monetag_pop') play();
+      if (AUTO_NEXT && steps[idx].provider !== 'monetag_pop') play();
     }
     $('g-btn').onclick = play;
     (async function init() {
@@ -489,7 +490,7 @@
       let res; try { res = await gapi('/api/mini/init'); } catch (e) { return fail('server'); }
       if (!res.ok) return fail(res.error);
       steps = res.steps || []; if (!steps.length) return fail('no_ads');
-      USER_ID = res.uid || ''; status = steps.map(() => null); FALLBACK = !!res.fallback; AD_GAP = Math.max(0, parseInt(res.ad_gap, 10) || 0);
+      USER_ID = res.uid || ''; status = steps.map(() => null); FALLBACK = !!res.fallback; AD_GAP = Math.max(0, parseInt(res.ad_gap, 10) || 0); AUTO_NEXT = res.auto_next !== false;
       try { tg && tg.enableClosingConfirmation(); } catch (e) {}
       avatar(res.channel);
       if (res.tutorial) $('g-help').classList.remove('hidden');
