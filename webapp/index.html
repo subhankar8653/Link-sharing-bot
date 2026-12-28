@@ -351,7 +351,11 @@
       const name = (ch && ch.title) || '';
       const ini = document.createElement('div'); ini.className = 'initial'; ini.style.fontSize = fs + 'px'; ini.textContent = (name.trim()[0] || 'C').toUpperCase();
       box.appendChild(ini);
-      if (ch && ch.has_photo) { const img = new Image(); img.alt = ''; img.onload = () => { box.innerHTML = ''; box.appendChild(img); }; img.src = API + '/miniapp/photo?t=' + encodeURIComponent(token); }
+      if (ch && ch.has_photo) { const img = new Image(); img.alt = ''; img.onload = () => { box.innerHTML = ''; box.appendChild(img); }; const path = '/miniapp/photo?t=' + encodeURIComponent(token);
+        const direct = (window.IMG_API || '').replace(/\/$/, '');
+        // Direct na khule (network block) toh purana Vercel raasta
+        if (direct) img.onerror = () => { img.onerror = null; img.src = API + path; };
+        img.src = (direct || API) + path; }
     }
     function avatar(ch) { chInfo = ch; avatarInto($('g-avatar'), ch, 40); $('g-title').textContent = (ch && ch.title) || 'Your link'; }
     function render() {

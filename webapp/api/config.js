@@ -8,5 +8,9 @@ module.exports = (req, res) => {
   const mode = ['home', 'gate'].includes(process.env.SYNC_MODE) ? process.env.SYNC_MODE : 'both';
   //   BOT_USERNAME (Environment Variable, optional) = bot ka username (bina @) -> browser landing page par "Open in Telegram" button
   const bot = String(process.env.BOT_USERNAME || '').replace(/^@/, '').replace(/[^A-Za-z0-9_]/g, '');
-  res.end('window.SYNC_API = ""; window.SYNC_MODE = ' + JSON.stringify(mode) + '; window.BOT_USERNAME = ' + JSON.stringify(bot) + ';');
+  // Photo seedha Railway se (Vercel function se nahi guzarti -> Fast Origin Transfer bachta hai)
+  let img = (process.env.SYNC_API || '').trim().replace(/\/+$/, '');
+  if (img && !/^https?:\/\//i.test(img)) img = 'https://' + img;
+  img = img.replace(/^http:\/\//i, 'https://');
+  res.end('window.IMG_API = ' + JSON.stringify(img) + '; window.SYNC_API = ""; window.SYNC_MODE = ' + JSON.stringify(mode) + '; window.BOT_USERNAME = ' + JSON.stringify(bot) + ';');
 };
